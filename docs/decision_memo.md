@@ -1,22 +1,21 @@
-
-[Zepto category team] needs to [plan SKU-level replenishment weekly] [for the next four weeks] so that [product availability is maintained while reducing overstock risk].
-
-# Decision Memo
+The dark-store replenishment team needs to review the four-week SKU demand forecast weekly so that stock levels can be planned around expected demand and festive peaks.
 
 ## Headline
-The festive-adjusted model forecasts 87,707.23 units worth ₹3,49,70,763.31 across the next four weeks.
+
+The 30 established SKUs are forecast to sell **87,707.23 units**, worth **₹34,970,763.31**, between 6 October and 2 November 2025. The estimated demand range is **70,224.76–108,558.26 units**.
 
 ## Context
-This forecast covers weeks 145–148 (6 October–2 November 2025) for 30 established SKUs in one synthetic Mumbai dark-store cluster. Three recently launched SKUs are forecast separately.
+
+The forecast covers one synthetic Zepto dark-store cluster in Mumbai. It uses 144 weeks of historical data, non-festive SKU baselines and category-level festive multipliers. Three newly launched SKUs are excluded from the main forecast because they do not have enough historical observations.
 
 ## Insight
-The peak is week 147 (20–26 October), the Diwali week, with estimated demand of 29,851.68 units and value of ₹1,22,22,899.36.
 
-The historical 95% forecast interval is 70,224.76–108,558.26 units, corresponding to ₹2,80,00,125.88–₹4,32,84,518.58.
+Week 147 (20–26 October 2025), labelled Diwali, is the peak week, with **29,851.68 units** and an estimated value of **₹12,222,899.36**.
 
-The five highest-value SKUs are SKU029 (₹34,49,487.31), SKU026 (₹29,82,037.91), SKU030 (₹27,94,611.32), SKU006 (₹19,38,768.07), and SKU007 (₹18,94,293.36).
+The five highest-value SKUs in the main forecast are **SKU029, SKU026, SKU030, SKU006 and SKU007**.
 
-The festive-adjusted model achieved 8.81% overall MAPE compared with 16.22% for the baseline-only model. Three cold-start SKUs have a separate forecast value of ₹40,43,766.28, excluded from the main forecast total.
+The three cold-start SKUs have a separate forecast of **8,747.68 units**, worth **₹4,043,766.28**. This amount is not included in the main cluster forecast.
 
 ## Recommendation
-The category team should review replenishment quantities and supplier capacity for the five highest-value SKUs by 5 October 2025, prioritising the week 147 peak. Use the forecast interval when setting stock buffers and monitor actual sales against forecasts. Treat cold-start SKU estimates cautiously because each has only two non-festive observations.
+
+Before 6 October 2025, the replenishment team should review the five highest-value SKUs and plan stock using the forecast range. Use the upper end of the range for priority replenishment where stock availability is important, while monitoring actual sales weekly. Keep the three cold-start SKUs under separate review because their estimates are based on limited historical data.
