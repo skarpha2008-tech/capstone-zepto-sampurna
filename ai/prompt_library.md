@@ -1,89 +1,129 @@
-
 # AI Prompt Library
 
-## Task: Build a Category-Level Festive Demand Multiplier
+## 1. Category-Level Festive Demand Multiplier
+
+### Name
+Category-Level Festive Demand Multiplier
+
+### Use When
+Calculating historical festive demand ratios and category-level festive multipliers.
+
+### Inputs
+- Weekly demand table: {weekly_demand}
+- SKU master table: {sku_master}
+- Forecast origin: {origin}
+- Baseline window: {previous_12_weeks}
+
+### Task
+Calculate SKU-level normal-demand baselines, festive demand ratios, and category-level festive multipliers.
 
 ### Context
-I am building a SKU-level demand forecasting model for a Zepto dark-store cluster. The goal is to forecast demand for the next four weeks while accounting for festive demand patterns.
+This project forecasts four weeks of SKU-level demand for one synthetic Mumbai dark-store cluster.
 
 ### Constraints
-1. Use only the provided synthetic dataset.
-2. Calculate the baseline using the previous 12 weeks.
+1. Use only the supplied tables and columns.
+2. Calculate each SKU's baseline using the previous 12 weeks.
 3. Exclude festive weeks from the baseline.
-4. Require at least 4 valid non-festive weeks.
-5. Calculate the festive ratio as festive weekly demand divided by the baseline.
-6. Calculate the multiplier as the mean festive ratio for the same category and festival label.
-7. Use only historical data up to the forecast origin.
-8. Do not use future information.
-9. Handle missing values carefully.
-10. Do not assume missing demand is zero.
+4. Require at least four valid non-festive observations.
+5. Calculate festive ratio as festive weekly demand divided by its baseline.
+6. Calculate the multiplier as the mean ratio for the same category and festival label.
+7. Use only data available up to the forecast origin.
+8. Do not use future observations.
+9. Do not replace missing demand with zero.
+10. State every assumption.
 
-### Required Output
-- Explain the calculation step by step.
-- Provide Python code using pandas and NumPy.
-- Use the columns available in the supplied dataset.
-- Include clear function names and comments.
-- Identify assumptions and limitations.
-- Do not invent data or results.
+### Available Columns
+weekly_demand:
+- sku_id: string
+- week_no: integer
+- week_start: date
+- is_festive_week: integer
+- festival_label: string or blank
+- weekly_units: numeric
+- price_inr: numeric
 
-### Verification
-Check that:
-- Baselines exclude festive weeks.
-- Each baseline has at least 4 valid observations.
-- Festival multipliers are calculated by category and festival label.
-- No data after the forecast origin is used.
+sku_master:
+- sku_id: string
+- category: string
+
+### Required Format
+1. Explain the calculation.
+2. Provide SQL or Python code.
+3. List assumptions.
+4. Show the expected output columns.
+5. Explain how the result can be verified.
+
+### Check Before Sending
+- [ ] Baseline uses the previous 12 weeks.
+- [ ] Festive weeks are excluded from the baseline.
+- [ ] Four valid observations are required.
+- [ ] Ratios are calculated at SKU level.
+- [ ] Multipliers are grouped by category and festival.
+- [ ] No future information is used.
+- [ ] Missing values are not treated as zero.
+
+### Last Updated
+26 December 2026
 
 
-## Reusable Prompt: Audit and Correct SQL Queries
+## 2. SQL Data Quality and Logic Audit
 
 ### Name
 SQL Data Quality and Logic Audit
 
 ### Use When
-Reviewing AI-generated SQL queries that calculate demand, baselines, festive ratios, or category-level results.
+Reviewing AI-generated SQL for demand forecasting.
 
 ### Inputs
-- Dataset tables: {table_names}
+- Raw table: {raw_table}
+- Cleaned table: {cleaned_table}
+- Calendar table: {calendar_table}
+- SKU master table: {sku_master}
 - Target week: {target_week}
-- Required baseline window: {baseline_start} to {baseline_end}
-- Required output columns: {output_columns}
 - Business rules: {business_rules}
 
-### Prompt
-Act as a SQL reviewer for a SKU-level demand forecasting project.
+### Task
+Audit the supplied SQL query against the project requirements and dataset structure.
 
-Review the supplied SQL query against the business rules and dataset structure.
+### Context
+The project requires SKU-level weekly demand, non-festive baselines, festive ratios, and category-level multipliers.
 
-Check for:
-1. Use of raw data instead of cleaned data.
-2. Duplicate records and inconsistent SKU identifiers.
-3. Missing or invalid demand values.
-4. Inclusion of festive weeks in the normal-demand baseline.
-5. Category-level aggregation before SKU-level calculations.
-6. Incorrect or fixed baseline windows instead of rolling 12-week windows.
-7. Minimum requirement of four valid non-festive observations.
-8. Incorrect festival labels or joins.
+### Constraints
+Check:
+1. Whether raw or cleaned data is used correctly.
+2. Whether duplicate rows are removed.
+3. Whether SKU identifiers are normalized.
+4. Whether missing and invalid values are handled correctly.
+5. Whether festive weeks are excluded from baselines.
+6. Whether aggregation is performed at SKU level.
+7. Whether the baseline window is rolling.
+8. Whether at least four valid observations are required.
+9. Whether the correct festival labels are used.
+10. Whether future information is excluded.
 
-For every defect:
-- Explain why it is a problem.
-- Identify evidence from the dataset or query.
-- Provide a corrected SQL approach.
+Use only the supplied schema. Do not invent data or results.
 
-Do not invent table names, columns, or results.
-Use only the supplied schema and business rules.
-List assumptions explicitly.
+### Required Format
+For every defect, provide:
+- Defect name
+- Incorrect SQL or query pattern
+- Evidence and numerical proof
+- Why it matters
+- Correction
+
+Also provide a before-and-after comparison by category.
 
 ### Check Before Sending
-- [ ] Raw data quality issues have been checked.
-- [ ] Duplicate records are handled.
-- [ ] SKU identifiers are normalized.
-- [ ] Missing and invalid demand values are handled.
-- [ ] Festive weeks are excluded from baselines.
-- [ ] SKU-level calculations are performed first.
-- [ ] The baseline uses the correct rolling 12-week window.
-- [ ] At least four valid observations are required.
-- [ ] Festival labels match the calendar exactly.
-- [ ] The corrected query has been executed and verified.
+- [ ] Raw duplicates checked.
+- [ ] SKU identifiers normalized.
+- [ ] Invalid values handled.
+- [ ] Missing values preserved.
+- [ ] Festive weeks excluded from baseline.
+- [ ] SKU-level ratios calculated first.
+- [ ] Rolling 12-week window used.
+- [ ] Minimum of four observations enforced.
+- [ ] Festival labels checked.
+- [ ] Corrected query executed.
 
 ### Last Updated
 26 December 2026
