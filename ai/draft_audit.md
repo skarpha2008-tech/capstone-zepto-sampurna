@@ -1,54 +1,30 @@
-
 # D2: AI-Generated SQL Draft Audit
 
-## 1. Original AI Draft Results
+## 1. Audit Purpose
 
-The original SQL draft was executed using raw daily sales data.
+The original AI-generated SQL draft was reviewed to identify data-quality and calculation errors in festive demand analysis.
 
-| Category | Original Uplift |
-|---|---:|
-| Beverages | 1.12 |
-| Diyas & Decor | 1.49 |
-| Dry Fruits | 1.64 |
-| Snacks | 1.36 |
-| Staples | 1.02 |
-| Sweets | 1.48 |
+The audit used the raw daily sales data, cleaned weekly demand data, SKU master, and festive calendar.
 
-## 2. Defects Identified and Evidence
+## 2. Defects Identified
 
-| No. | Defect | Evidence | Correction |
-|---|---|---|---|
-| 1 | Raw data used without removing duplicates | 50 exact duplicate rows found in raw data. | Use cleaned weekly demand data. |
-| 2 | SKU IDs are not normalized | Raw data contained 96 distinct SKU ID variations; cleaned data contains 33. | Normalize SKU IDs before analysis. |
-| 3 | Missing and invalid demand values are not handled | 242 originally missing units and 12 values above 1,000 were identified. | Set invalid values to missing and exclude missing observations from averages. |
-| 4 | Festive weeks included in baseline | Weeks 86, 88, 92 and 93 were festive within weeks 83–94. | Exclude festive weeks from baseline calculation. |
-| 5 | Aggregation is at category level instead of SKU level | The draft groups only by category and week, losing individual SKU demand information. | Calculate each SKU's baseline and festive ratio separately. |
-| 6 | Fixed baseline period | The draft uses weeks 83–94 regardless of target week. | Use a rolling 12-week window before the target week. |
+| No. | Defect | Incorrect Query Pattern | Evidence | Correction |
+|---|---|---|---|---|
+| 1 | Raw data used without cleaning | Query reads directly from raw daily sales. | 50 exact duplicate rows were found. | Use cleaned data. |
+| 2 | SKU identifiers not normalized | Joins use original SKU strings. | 96 raw SKU ID variations reduced to 33 normalized SKUs. | Strip spaces and convert IDs to uppercase. |
+| 3 | Missing and invalid demand not handled | Missing values are treated as valid demand or zero. | 242 original missing values and 12 values above 1,000 were identified. | Preserve blanks and set invalid values to missing. |
+| 4 | Festive weeks included in baseline | Baseline includes all weeks without filtering festive flags. | Weeks 86, 88, 92 and 93 were festive within weeks 83–94. | Filter to non-festive weeks. |
+| 5 | Category-level aggregation too early | Query groups demand by category and week. | Individual SKU demand is lost before calculating ratios. | Calculate baselines and ratios separately for each SKU. |
+| 6 | Fixed baseline period | Query uses weeks 83–94 for every target week. | This window is valid only for target week 95. | Use the previous 12 weeks relative to each target week. |
 
-## 3. Corrected SQL Approach
+## 3. Example of the Incorrect Calculation Pattern
 
-The corrected query uses:
-- Cleaned `weekly_demand` data.
-- SKU-level non-festive baselines.
-- A minimum of four valid baseline observations.
-- The Diwali run-up demand for week 95.
-- SKU-level festive ratios before calculating category averages.
+The following simplified pattern illustrates the aggregation problem:
 
-Weeks 83–94 are the correct baseline window for target week 95. For other target weeks, the window must move accordingly.
-
-## 4. Before-and-After Comparison
-
-| Category | Original Uplift | Corrected Uplift |
-|---|---:|---:|
-| Beverages | 1.12 | 1.10 |
-| Diyas & Decor | 1.49 | 2.28 |
-| Dry Fruits | 1.64 | 1.66 |
-| Snacks | 1.36 | 1.44 |
-| Staples | 1.02 | 1.07 |
-| Sweets | 1.48 | 1.63 |
-
-## 5. Interpretation
-
-The corrected query produces different uplift values because it uses cleaned weekly data, excludes festive weeks from the baseline, and calculates SKU-level ratios before averaging by category. The largest change is in Diyas & Decor, where uplift increases from 1.49 to 2.28.
-
-These results are specific to week 95, labelled Diwali run-up. They are an audit comparison and not the complete forecasting model's festive multipliers.
+```sql
+SELECT
+    category,
+    week_no,
+    AVG(units_sold) AS average_demand
+FROM raw_daily_sales
+GROUP BY category, week_no;
