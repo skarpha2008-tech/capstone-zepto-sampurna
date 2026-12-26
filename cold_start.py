@@ -1,4 +1,5 @@
 
+import os
 import pandas as pd
 import numpy as np
 
@@ -89,6 +90,7 @@ def make_cold_start_forecast(origin=144):
             results.append({
                 "sku_id": sku_id,
                 "week_no": int(week["week_no"]),
+                "week_start": week["week_start"],
                 "festival_label": festival,
                 "n_weeks": n_weeks,
                 "baseline_units": baseline_units,
@@ -102,6 +104,8 @@ def make_cold_start_forecast(origin=144):
 
 
 if __name__ == "__main__":
+
+    os.makedirs("outputs", exist_ok=True)
 
     cold_forecast = make_cold_start_forecast()
 
