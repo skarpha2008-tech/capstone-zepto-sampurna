@@ -1,42 +1,60 @@
-# Zepto SKU-Level Demand Forecasting
+# Zepto - SKU-Level Demand Forecasting
 
-## Project Overview
+## 1. Project Overview
 
-This project forecasts SKU-level demand for a synthetic Zepto dark-store cluster in Mumbai. It uses historical daily sales data, festive calendar information, and SKU-level pricing to generate four-week demand forecasts.
+This project forecasts SKU-level demand for one synthetic Zepto dark-store cluster in Mumbai. It uses historical daily sales, festive calendar information and SKU-level pricing to generate four-week demand forecasts.
 
-The project focuses on:
+The project includes:
 
 - Synthetic data generation and data cleaning
 - Weekly demand aggregation using SQL
 - SKU-level demand forecasting
-- Festive demand adjustment
+- Category-level festive demand adjustment
 - Rolling-origin backtesting
 - Forecast uncertainty estimation
 - Cold-start forecasting for newly launched SKUs
 - SQL-based category and SKU ranking
 
-## Dataset Information
+## 2. Dataset Information
 
-- Historical period: 2 January 2023 – 5 October 2025
-- Forecast period: 6 October – 2 November 2025
-- Forecast origin: Week 144
-- Forecast horizon: 4 weeks
-- Total SKUs: 33
-- Established SKUs: 30
-- Cold-start SKUs: 3
-- Store cluster: One synthetic Mumbai dark-store cluster
+| Parameter | Details |
+|---|---|
+| Historical period | 2 January 2023 – 5 October 2025 |
+| Forecast period | 6 October – 2 November 2025 |
+| Forecast origin | Week 144 |
+| Forecast horizon | 4 weeks |
+| Total SKUs | 33 |
+| Established SKUs | 30 |
+| Cold-start SKUs | 3 |
+| Store cluster | One synthetic Mumbai dark-store cluster |
+| Currency | Indian Rupees (INR) |
 
-## Project Structure
+## 3. Project Structure
 
 ```text
 capstone-zepto-sampurna/
-│
 ├── ai/
+│   ├── prompt_library.md
+│   └── draft_audit.md
 ├── data/
+│   ├── raw_daily_sales.csv
+│   ├── sku_master.csv
+│   ├── calendar.csv
+│   ├── clean_daily_sales.csv
+│   └── weekly_demand.csv
 ├── docs/
+│   └── decision_memo.md
 ├── outputs/
+│   ├── forecast_next4w.csv
+│   ├── backtest.csv
+│   ├── top3_skus_by_category.csv
+│   ├── cold_start_skus.csv
+│   ├── forecast_cold_start.csv
+│   └── cold_start_intervals.csv
 ├── sql/
-│
+│   ├── 01_weekly_demand.sql
+│   ├── 02_rank_forecast.sql
+│   └── 03_cold_start.sql
 ├── generate_data.py
 ├── clean_data.py
 ├── forecast.py
@@ -44,14 +62,17 @@ capstone-zepto-sampurna/
 ├── cold_start.py
 ├── run_sql.py
 ├── README.md
-└── AI_LOG.md
+├── AI_LOG.md
+└── requirements.txt
 ```
 
-## Data Pipeline
+## 4. Data Pipeline
 
-### 1. Data Generation
+### 4.1 Data Generation
 
-The `generate_data.py` script generates synthetic daily sales data, SKU master data, and a calendar containing festive information.
+The supplied `generate_data.py` script generates synthetic daily sales data, SKU master data and a calendar containing festive information.
+
+The dataset uses random seed 2608.
 
 Generated files:
 
@@ -59,43 +80,47 @@ Generated files:
 - `data/sku_master.csv`
 - `data/calendar.csv`
 
-### 2. Data Cleaning
+### 4.2 Data Cleaning
 
-The `clean_data.py` script performs:
+The `clean_data.py` script performs the following cleaning operations in the required order:
 
-- Removal of exact duplicate records
-- SKU ID normalization
-- Selling price cleaning
-- Handling of invalid sales quantities
-- Identification and handling of missing values
+1. Removes exact duplicate rows.
+2. Strips spaces from SKU IDs and converts them to uppercase.
+3. Converts selling-price text into whole-number INR values.
+4. Sets `units_sold` values greater than 1,000 to blank.
+5. Preserves other missing sales quantities as blank rather than replacing them with zero.
 
-**Data quality results:**
+**A1 and A3: Data Quality Results**
 
-| Metric | Result |
-|---|---:|
-| Initial daily sales rows | 30,374 |
-| Duplicate rows removed | 50 |
-| Distinct raw SKU ID variants | 96 |
-| Valid SKUs after normalization | 33 |
-| Original missing units | 242 |
-| Units above 1,000 set to missing | 12 |
-| Final missing units | 254 |
-| Missing prices | 0 |
-| Final cleaned rows | 30,324 |
+| Cleaning Rule | Result | Proof |
+|---|---:|---|
+| Initial daily sales rows | 30,374 | Raw row count |
+| Exact duplicates removed | 50 | Duplicate count |
+| Distinct raw SKU ID variants | 96 | Raw distinct ID count |
+| Valid SKUs after normalization | 33 | Clean distinct SKU count |
+| Original missing units | 242 | Missing-value count before rule 4 |
+| Units above 1,000 set to blank | 12 | Invalid quantity count |
+| Final missing units | 254 | Missing-value count after cleaning |
+| Missing prices | 0 | Clean price check |
+| Final cleaned rows | 30,324 | Clean row count |
+
+Missing sales quantities are preserved because a blank represents an unavailable observation, not confirmed zero demand. Replacing blanks with zero would invent sales information and could underestimate demand.
 
 Output: `data/clean_daily_sales.csv`
 
-### 3. Weekly Demand Aggregation
+### 4.3 Weekly Demand Aggregation
 
-SQL is used to aggregate cleaned daily sales into weekly SKU-level demand.
+SQL joins the cleaned daily sales data with the calendar using the sale date.
 
-The aggregation uses `SUM(units_sold)` to calculate weekly demand rather than multiplying an average by seven. This avoids overstating demand when some daily observations are missing.
+Weekly demand follows the official R1 definition:
 
-Output:
+`weekly_units = 7 × AVG(non-blank daily units_sold)`
 
-- `data/weekly_demand.csv`
+The aggregation groups records by SKU and week and retains the weekly calendar information and SKU price.
 
-**Weekly dataset validation:**
+Output: `data/weekly_demand.csv`
+
+**Weekly Dataset Validation**
 
 | Metric | Result |
 |---|---:|
@@ -107,41 +132,41 @@ Output:
 | Cold-start SKUs | 3 |
 | Weeks per cold-start SKU | 4 |
 
-## Forecasting Methodology
+## 5. Forecasting Methodology
 
-### 1. Main Forecast Model
+### 5.1 Main Forecast Model
 
-The main forecasting model predicts demand for 30 established SKUs over the next four weeks.
+The main model forecasts demand for 30 established SKUs over four weeks.
 
-The model uses a baseline-plus-festive-adjustment approach.
+**Baseline demand (R2)**
 
-**Baseline demand:**
+For a forecast week W, the baseline is the mean weekly demand from non-festive weeks among the previous 12 weeks (W-12 to W-1).
 
-For each SKU, normal demand is calculated using the average weekly sales from the previous 12 weeks, considering only non-festive weeks.
+A SKU qualifies only when at least four non-festive observations are available. SKUs that do not qualify are excluded from the main forecast and handled separately as cold-start SKUs.
 
-At least four valid non-festive observations are required to calculate the baseline.
+**Festive ratio (R3)**
 
-**Festive demand adjustment:**
+For each qualifying SKU and festive week:
 
-The model calculates historical demand ratios for festive weeks by comparing actual festive demand with the corresponding baseline demand.
+`Festive Ratio = Weekly Units / Baseline Units`
 
-These ratios are averaged by product category and festival to obtain category-level festive multipliers.
+**Festive multiplier (R4)**
 
-The final forecast is calculated as:
+The category-level festive multiplier is calculated as the mean festive ratio for the relevant category and festival, using only historical festive observations available up to the forecast origin.
+
+No future observations are used.
+
+**Forecast calculation (R5)**
 
 `Forecast Units = Baseline Units × Festive Multiplier`
 
-For non-festive weeks, the multiplier is 1.0. When a category-festival multiplier is available, it is applied to the baseline.
+For non-festive weeks, the multiplier is 1.0.
 
-**Forecast value:**
+`Forecast Value = Forecast Units × Price in INR`
 
-`Forecast Value = Forecast Units × SKU Price`
+The main forecast contains 120 records (30 SKUs × 4 weeks).
 
-The model uses historical data available up to the forecast origin to calculate the baseline and festive multipliers.
-
-The main forecast generates 120 records (30 SKUs × 4 weeks).
-
-### 2. Rolling-Origin Backtesting
+### 5.2 Rolling-Origin Backtesting
 
 The model is evaluated using three historical forecast origins:
 
@@ -149,29 +174,29 @@ The model is evaluated using three historical forecast origins:
 - Week 113
 - Week 134
 
-At each origin, the model generates a four-week forecast and compares it with actual demand.
+At each origin, the model generates a four-week forecast and compares it with actual weekly demand.
 
-A festive-adjusted model is compared with a baseline-only model.
+The festive-adjusted model is compared with a baseline-only forecast.
 
-Mean Absolute Percentage Error (MAPE) is used to evaluate forecasting accuracy.
+Mean Absolute Percentage Error (MAPE) is used for evaluation.
 
-**Overall Forecast Accuracy:**
+**C2: Overall Forecast Accuracy**
 
-| Model | MAPE (%) |
+| Model | Mean APE (%) |
 |---|---:|
 | Festive-adjusted model | 8.81 |
 | Baseline-only model | 16.22 |
 
-**Festive vs Non-Festive Accuracy:**
+**Festive vs Non-Festive Accuracy**
 
-| Week Type | Festive-Adjusted MAPE (%) | Baseline-Only MAPE (%) |
+| Week Type | Festive-Adjusted (%) | Baseline-Only (%) |
 |---|---:|---:|
 | Festive | 10.39 | 28.17 |
 | Non-festive | 7.69 | 7.69 |
 
-**MAPE by Category:**
+**Accuracy by Category**
 
-| Category | Festive-Adjusted MAPE (%) | Baseline-Only MAPE (%) |
+| Category | Festive-Adjusted (%) | Baseline-Only (%) |
 |---|---:|---:|
 | Sweets | 7.92 | 22.10 |
 | Dry Fruits | 10.10 | 18.59 |
@@ -180,54 +205,66 @@ Mean Absolute Percentage Error (MAPE) is used to evaluate forecasting accuracy.
 | Beverages | 7.93 | 11.05 |
 | Staples | 8.17 | 9.21 |
 
-The festive-adjusted model achieves lower overall MAPE than the baseline-only model. The improvement is particularly noticeable in festive demand patterns and categories such as Sweets and Diyas & Decor.
+The festive-adjusted model performs better overall, particularly during festive periods. Non-festive performance is unchanged because the festive multiplier is 1.0 for those weeks.
 
 Output: `outputs/backtest.csv`
 
-### 3. Forecast Error and Uncertainty Estimation
+### 5.3 Forecast Error and Uncertainty Estimation
 
-Forecast uncertainty is estimated using relative forecast errors from historical backtesting.
+Relative forecast error is calculated over the 360 backtest records:
 
-The model calculates the mean and standard deviation of relative errors. These statistics are used to construct lower and upper forecast bounds using a 1.96 standard-deviation interval.
+`e = (Actual - Forecast) / Forecast`
 
-The bounds are calculated as:
+The error distribution gives:
 
-`Lower Bound = Forecast Units × (1 + μ - 1.96 × s)`
-
-`Upper Bound = Forecast Units × (1 + μ + 1.96 × s)`
-
-Where:
-
-- `μ` = Mean relative forecast error
-- `s` = Standard deviation of relative forecast error
-
-These bounds provide an estimate of forecast uncertainty based on historical model errors.
-
-### 4. Drift Monitoring
-
-Drift monitoring thresholds are based on 1.5 times the corresponding backtested MAPE.
-
-| Monitoring Metric | Threshold |
+| Statistic | Result |
 |---|---:|
-| Overall MAPE | 13.21% |
-| Festive MAPE | 15.59% |
-| Category-level MAPE | 1.5 × category MAPE |
+| Mean relative error (μ) | 1.92% |
+| Standard deviation (s) | 11.15% |
+| Errors within μ ± 1s | 66.94% |
+| Errors within μ ± 2s | 96.94% |
+| Historical actuals inside the forecast band | 96.67% |
 
-These thresholds can be used to identify possible deterioration in forecast accuracy when new actual sales data becomes available.
+The empirical proportions are close to the approximate 68% and 95% expectations.
 
-## Main Forecast Results
+The forecast band is calculated as:
 
-The main model generates a four-week forecast for 30 established SKUs.
+`Lower Bound = Forecast × (1 + μ - 1.96 × s)`
 
-**Four-Week Forecast Summary:**
+`Upper Bound = Forecast × (1 + μ + 1.96 × s)`
 
-| Metric | Forecast |
+The historical backtest coverage is 96.67%. This is an empirical estimate and does not guarantee future coverage.
+
+### 5.4 Drift Monitoring
+
+Monitoring thresholds are set at 1.5 times the corresponding backtested MAPE.
+
+| Monitoring Metric | Baseline MAPE | Alert Threshold |
+|---|---:|---:|
+| Overall MAPE | 8.81% | 13.22% |
+| Festive MAPE | 10.39% | 15.59% |
+| Sweets MAPE | 7.92% | 11.88% |
+| Dry Fruits MAPE | 10.10% | 15.15% |
+| Diyas & Decor MAPE | 10.07% | 15.10% |
+| Snacks MAPE | 8.70% | 13.06% |
+| Beverages MAPE | 7.93% | 11.89% |
+| Staples MAPE | 8.17% | 12.25% |
+
+These thresholds can be used to flag possible deterioration when new actual sales data becomes available.
+
+## 6. Main Forecast Results
+
+The main forecast covers 30 established SKUs for weeks 145–148.
+
+**Four-Week Forecast Summary**
+
+| Metric | Result |
 |---|---:|
 | Forecast records | 120 |
 | Total forecast units | 87,707.23 |
 | Total forecast value | ₹34,970,763.31 |
 
-**Weekly Forecast Summary:**
+**Weekly Forecast Summary**
 
 | Week | Week Start | Forecast Units | Forecast Value (INR) |
 |---|---|---:|---:|
@@ -236,24 +273,24 @@ The main model generates a four-week forecast for 30 established SKUs.
 | 147 | 20 October 2025 | 29,851.68 | 12,222,899.36 |
 | 148 | 27 October 2025 | 16,500.80 | 6,245,978.77 |
 
-**Forecast Uncertainty Bounds:**
+Week 147, labelled Diwali, has the highest forecast demand.
+
+**Forecast Uncertainty Bounds**
 
 | Metric | Lower Bound | Upper Bound |
 |---|---:|---:|
 | Forecast units | 70,224.76 | 108,558.26 |
 | Forecast value (INR) | ₹28,000,125.88 | ₹43,284,518.58 |
 
-These uncertainty bounds apply only to the 30 established SKUs.
+These bounds apply only to the 30 established SKUs.
 
 Output: `outputs/forecast_next4w.csv`
 
-## SQL Analysis
+## 7. SQL Analysis
 
-SQL queries are used to identify the top three SKUs by forecast value within each product category.
+SQL is used to rank the top three SKUs in each category by total four-week forecast value. A window function calculates each SKU's share of its category's total forecast value.
 
-The ranking is based on the total four-week forecast value.
-
-**Top Three SKUs by Category:**
+**Top Three SKUs by Category**
 
 | Category | Rank | SKU ID | Four-Week Value (INR) | Category Share (%) |
 |---|---:|---|---:|---:|
@@ -278,23 +315,23 @@ The ranking is based on the total four-week forecast value.
 
 Output: `outputs/top3_skus_by_category.csv`
 
-## Cold-Start Forecasting
+## 8. Cold-Start Forecasting
 
-Three newly launched SKUs (SKU031, SKU032, and SKU033) are forecast separately because they have limited historical observations.
+Three newly launched SKUs (SKU031, SKU032 and SKU033) have fewer than four valid non-festive observations in weeks 133–144. Each has only two valid non-festive observations.
 
-Each cold-start SKU has only two valid non-festive weekly observations available for baseline estimation.
+They are excluded from the main forecast and handled separately.
 
-The cold-start model uses the average of the available non-festive observations as its baseline. It then applies the corresponding category-level festive multiplier when available.
+**Cold-Start Baselines**
 
-**Cold-Start Results:**
+| SKU ID | Category | Baseline Units | Price (INR) | Valid Non-Festive Weeks |
+|---|---|---:|---:|---:|
+| SKU031 | Sweets | 613.0 | 625 | 2 |
+| SKU032 | Sweets | 505.5 | 480 | 2 |
+| SKU033 | Diyas & Decor | 304.5 | 185 | 2 |
 
-| SKU ID | Baseline Units | Price (INR) |
-|---|---:|---:|
-| SKU031 | 613.0 | 625 |
-| SKU032 | 505.5 | 480 |
-| SKU033 | 304.5 | 185 |
+The cold-start forecast uses each SKU's own baseline and the relevant category-level festive multiplier.
 
-**Cold-Start Forecast Summary:**
+**Cold-Start Forecast Summary**
 
 | Metric | Result |
 |---|---:|
@@ -304,31 +341,99 @@ The cold-start model uses the average of the available non-festive observations 
 
 Output: `outputs/forecast_cold_start.csv`
 
-The repository also contains `outputs/cold_start_intervals.csv`, which provides baseline uncertainty estimates for the cold-start SKUs. These are baseline intervals, not independently calculated four-week festive forecast intervals.
+### 8.1 Cold-Start Baseline Intervals
 
-## Combined Forecast Summary
+Baseline intervals are calculated using:
 
-Combining the main forecast and cold-start forecast gives:
+`Baseline ± 1.96 × (Sample Standard Deviation / √n)`
 
-| Metric | Combined Forecast |
+Sample standard deviation uses n−1 degrees of freedom.
+
+| SKU ID | Observations (n) | Baseline Units | Sample SD | Lower Bound | Upper Bound |
+|---|---:|---:|---:|---:|---:|
+| SKU031 | 2 | 613.0 | 59.40 | 530.68 | 695.32 |
+| SKU032 | 2 | 505.5 | 84.15 | 388.88 | 622.12 |
+| SKU033 | 2 | 304.5 | 43.13 | 244.72 | 364.28 |
+
+These are baseline intervals, not full four-week festive forecast intervals.
+
+### 8.2 Navratri Reality Check
+
+The cold-start estimates are checked against actual Navratri demand in weeks 143 and 144.
+
+| SKU ID | Week | Predicted Units | Actual Units | APE (%) |
+|---|---:|---:|---:|---:|
+| SKU031 | 143 | 764.78 | 886 | 13.68 |
+| SKU031 | 144 | 764.78 | 718 | 6.51 |
+| SKU032 | 143 | 630.66 | 804 | 21.56 |
+| SKU032 | 144 | 630.66 | 791 | 20.27 |
+| SKU033 | 143 | 337.40 | 409 | 17.51 |
+| SKU033 | 144 | 337.40 | 370 | 8.81 |
+
+**Judgement:** These results provide a limited reality check, not independent validation. The category-level Navratri multipliers already include weeks 143 and 144 from the 30 established SKUs.
+
+With only two non-festive observations per new SKU, cold-start estimates are less reliable than the main forecasts. For n=2, the t multiplier is 12.71 rather than 1.96, making the corresponding intervals approximately 6.5 times wider; therefore, the current intervals are optimistic.
+
+Output: `outputs/cold_start_intervals.csv`
+
+## 9. Combined Forecast Summary
+
+The main and cold-start forecasts can be viewed separately or combined for a total demand estimate.
+
+| Metric | Combined Result |
 |---|---:|
 | Total SKUs | 33 |
 | Total forecast units | 96,454.91 |
 | Total forecast value | ₹39,014,529.59 |
 
-The uncertainty bounds reported in the main forecast section apply only to established SKUs. They should not be interpreted as combined uncertainty bounds for all 33 SKUs.
+The uncertainty bounds reported for the main forecast apply only to established SKUs. They are not combined uncertainty bounds for all 33 SKUs.
 
-## How to Run the Project
+## 10. Model Card
 
-Run the following commands from the project root directory.
+### Model Purpose
+Forecast weekly SKU-level demand and estimated sales value for the next four weeks for one synthetic Mumbai dark-store cluster.
 
-Install the required Python libraries first:
+### Data
+- Historical period: 2 January 2023 – 5 October 2025.
+- 33 SKUs: 30 established and 3 cold-start.
+- Forecast period: 6 October – 2 November 2025.
+
+### Method
+1. Clean daily sales records and preserve missing units.
+2. Aggregate weekly demand using seven times the average non-blank daily units.
+3. Calculate non-festive baselines using the previous 12 weeks.
+4. Estimate category-level festive multipliers from historical ratios.
+5. Generate four-week forecasts and estimate uncertainty using backtesting errors.
+
+### Performance
+- Overall mean APE: 8.81%.
+- Baseline-only mean APE: 16.22%.
+- Historical forecast-band coverage: 96.67%.
+- Error distribution: 66.94% within one standard deviation and 96.94% within two.
+
+### Drift Risks
+- Overall MAPE above 13.22%.
+- Festive MAPE above 15.59%.
+- Any category MAPE above its listed threshold in Section 5.4.
+
+### Limitations
+- The data is synthetic and represents one simulated store cluster.
+- Only three historical forecast origins are used for backtesting.
+- Each festival has only two or three past occurrences, limiting multiplier reliability.
+- Cold-start SKUs have only two valid non-festive observations each.
+- Promotions, stockouts, weather and competitor activity are not modelled.
+
+## 11. Run Order and Reproducibility
+
+Run the following commands from the repository root directory.
+
+Install dependencies:
 
 ```bash
-pip install pandas numpy
+pip install -r requirements.txt
 ```
 
-Run the project scripts in the following order:
+Execute the scripts in this order:
 
 ```bash
 python generate_data.py
@@ -341,28 +446,28 @@ python run_sql.py sql/02_rank_forecast.sql outputs/top3_skus_by_category.csv
 python run_sql.py sql/03_cold_start.sql outputs/cold_start_skus.csv
 ```
 
-## Key Findings
+The supplied `generate_data.py` and `run_sql.py` scripts are used without modification.
 
-1. The festive-adjusted model achieves an overall MAPE of 8.81%, compared with 16.22% for the baseline-only model.
-2. Festive demand adjustment improves forecasting accuracy during festive weeks.
-3. Sweets and Diyas & Decor show particularly noticeable improvements over the baseline model.
-4. The model generates four-week demand and revenue forecasts for 30 established SKUs.
-5. Cold-start forecasting provides demand estimates for three newly launched SKUs with limited historical observations.
-6. SQL analysis identifies the highest-value SKUs within each product category.
-7. The combined forecast estimates 96,454.91 units and ₹39,014,529.59 in forecast value across all 33 SKUs.
+### Key Run Results
 
-## Limitations
+| Check | Expected Result |
+|---|---:|
+| Raw daily sales rows | 30,374 |
+| Clean daily sales rows | 30,324 |
+| Weekly demand rows | 4,332 |
+| Main forecast rows | 120 |
+| Backtest rows | 360 |
+| Cold-start forecast rows | 12 |
+| Top-three ranking rows | 18 |
 
-- The dataset is synthetic and represents one simulated Mumbai dark-store cluster.
-- Backtesting uses three historical forecast origins.
-- Only a limited number of festive periods are available for evaluation.
-- Cold-start forecasts rely on only two valid non-festive observations per new SKU.
-- The model does not include promotions, stockouts, weather, competitor activity, or real-time inventory information.
-- Cold-start forecasts do not have independently estimated four-week forecast uncertainty bounds.
-- Forecast uncertainty estimates are based on historical backtesting and may not capture every future demand pattern.
+**Main forecast:** 87,707.23 units and ₹34,970,763.31.
 
-## Conclusion
+**Cold-start forecast:** 8,747.68 units and ₹4,043,766.28.
 
-This project demonstrates an end-to-end SKU-level demand forecasting workflow combining Python, SQL, festive demand analysis, rolling-origin backtesting, uncertainty estimation, and cold-start forecasting.
+**Backtest overall mean APE:** 8.81% for the festive-adjusted model and 16.22% for the baseline-only model.
 
-The results show that incorporating festive demand patterns can improve forecasting accuracy and provide useful demand estimates for inventory planning and replenishment decisions.
+## 12. Conclusion
+
+This project demonstrates an end-to-end SKU-level demand forecasting workflow using Python and SQL. It combines data cleaning, weekly demand aggregation, festive demand adjustment, rolling-origin backtesting, uncertainty estimation, SQL ranking and cold-start forecasting.
+
+The results indicate that festive demand adjustment improves forecasting accuracy compared with the baseline-only model. The forecasts provide a structured starting point for replenishment planning while recognising the limitations of synthetic data and limited cold-start history.
