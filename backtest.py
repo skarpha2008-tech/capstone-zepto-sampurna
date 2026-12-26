@@ -1,4 +1,5 @@
 
+import os
 import pandas as pd
 import numpy as np
 
@@ -194,6 +195,9 @@ def calculate_error_bounds(backtest_results):
 
 def main():
 
+    # Create outputs folder if it does not exist
+    os.makedirs("outputs", exist_ok=True)
+
     # Run historical backtesting
     backtest_results = run_backtest()
 
@@ -223,9 +227,10 @@ def main():
         calculate_error_bounds(backtest_results)
     )
 
-        # Add uncertainty bounds to the main four-week forecast
+    # Generate the main four-week forecast
     forecast = make_forecast(144)
 
+    # Add uncertainty bounds
     forecast["lower_units"] = (
         forecast["forecast_units"] * (1 + mu - 1.96 * s)
     )
@@ -234,6 +239,7 @@ def main():
         forecast["forecast_units"] * (1 + mu + 1.96 * s)
     )
 
+    # Save complete forecast
     forecast.to_csv(
         "outputs/forecast_next4w.csv",
         index=False
@@ -241,6 +247,7 @@ def main():
 
     print("\nMAIN FORECAST WITH UNCERTAINTY BOUNDS SAVED")
     print("Forecast rows:", len(forecast))
+
     print("\nC3: FORECAST ERROR STATISTICS")
     print("Mean error (mu):", round(mu, 4))
     print("Standard deviation (s):", round(s, 4))
@@ -254,7 +261,9 @@ def main():
 
     print("\nBACKTESTING COMPLETED")
     print("Saved: outputs/backtest.csv")
+    print("Saved: outputs/forecast_next4w.csv")
 
 
 if __name__ == "__main__":
     main()
+
