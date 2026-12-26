@@ -1,4 +1,3 @@
-
 SELECT
     d.sku_id,
     c.week_no,
@@ -6,7 +5,7 @@ SELECT
     c.is_festive_week,
     c.festival_label,
 
-    7 * AVG(d.units_sold) AS weekly_units,
+    SUM(d.units_sold) AS weekly_units,
 
     d.price_inr
 
