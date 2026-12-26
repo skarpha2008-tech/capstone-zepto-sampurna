@@ -1,0 +1,13 @@
+week_no,festival_label,category,qualifying_skus,category_week_units,average_sku_baseline,corrected_uplift
+95,Diwali run-up,Beverages,5,3756.33,675.71,1.0962
+95,Diwali run-up,Diyas & Decor,5,2133.0,186.93,2.2799
+95,Diwali run-up,Dry Fruits,5,1953.0,235.91,1.6635
+95,Diwali run-up,Snacks,5,5285.0,737.44,1.4423
+95,Diwali run-up,Staples,5,4272.0,810.61,1.0731
+95,Diwali run-up,Sweets,5,2450.0,300.5,1.6311
+96,Diwali,Beverages,5,3970.0,676.65,1.1636
+96,Diwali,Diyas & Decor,5,3033.17,188.31,3.1683
+96,Diwali,Dry Fruits,5,2689.0,236.8,2.2919
+96,Diwali,Snacks,5,6813.17,736.62,1.8689
+96,Diwali,Staples,5,5162.0,811.91,1.2561
+96,Diwali,Sweets,5,3670.0,298.52,2.3962
