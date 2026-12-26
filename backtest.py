@@ -1,35 +1,21 @@
-
 import os
 import pandas as pd
 import numpy as np
 
 from forecast import make_forecast
 
-# Load weekly demand data
 weekly = pd.read_csv("data/weekly_demand.csv")
-
-# Load SKU category information
 sku_master = pd.read_csv("data/sku_master.csv")
 
-# Historical forecast origins
 origins = [94, 113, 134]
 
 
 def ape(actual, forecast):
-    """
-    Calculate Absolute Percentage Error in percentage.
-    """
-    if actual == 0 or pd.isna(actual) or pd.isna(forecast):
-        return np.nan
-
+    """Absolute percentage error, in percent."""
     return abs(actual - forecast) / actual * 100
 
 
 def run_backtest():
-    """
-    Generate historical forecasts and compare
-    them with actual demand.
-    """
 
     all_results = []
 
@@ -37,25 +23,20 @@ def run_backtest():
 
         print("\nProcessing forecast origin:", origin)
 
-        # Generate festive-adjusted forecast
         forecast = make_forecast(origin)
 
-        # Match actual demand with forecast
         results = forecast.merge(
             weekly[["sku_id", "week_no", "weekly_units"]],
             on=["sku_id", "week_no"],
             how="inner"
         )
 
-        # Rename actual demand column
         results = results.rename(
             columns={"weekly_units": "actual_units"}
         )
 
-        # Baseline-only forecast
         results["no_uplift_forecast"] = results["baseline_units"]
 
-        # Calculate errors for both models
         results["ape_model"] = results.apply(
             lambda row: ape(
                 row["actual_units"],
@@ -72,50 +53,37 @@ def run_backtest():
             axis=1
         )
 
-        # Store forecast origin
         results["origin"] = origin
 
         all_results.append(results)
 
-    # Combine all historical forecasts
-    backtest_results = pd.concat(
-        all_results,
-        ignore_index=True
-    )
-
-    return backtest_results
+    return pd.concat(all_results, ignore_index=True)
 
 
-def calculate_mape(backtest_results):
-    """
-    Calculate overall, festive/non-festive,
-    and category-wise MAPE.
-    """
+def calculate_mape(results):
 
-    # Overall MAPE
     overall = pd.DataFrame({
         "Model": [
             "Festive-adjusted model",
             "Baseline-only model"
         ],
         "MAPE (%)": [
-            backtest_results["ape_model"].mean(),
-            backtest_results["ape_no_uplift"].mean()
+            results["ape_model"].mean(),
+            results["ape_no_uplift"].mean()
         ]
     })
 
-    # Identify festive and non-festive weeks
-    backtest_results = backtest_results.copy()
+    data = results.copy()
 
-    backtest_results["week_type"] = np.where(
-        backtest_results["festival_label"].notna() &
-        (backtest_results["festival_label"].astype(str).str.strip() != ""),
+    data["week_type"] = np.where(
+        data["festival_label"].notna() &
+        (data["festival_label"].astype(str).str.strip() != ""),
         "Festive",
         "Non-festive"
     )
 
-    festive_mape = (
-        backtest_results
+    festive = (
+        data
         .groupby("week_type")
         .agg(
             festive_adjusted_mape=("ape_model", "mean"),
@@ -124,14 +92,13 @@ def calculate_mape(backtest_results):
         .reset_index()
     )
 
-    # Category-wise MAPE
-    category_data = backtest_results.merge(
+    category_data = data.merge(
         sku_master[["sku_id", "category"]],
         on="sku_id",
         how="left"
     )
 
-    category_mape = (
+    category = (
         category_data
         .groupby("category")
         .agg(
@@ -141,51 +108,42 @@ def calculate_mape(backtest_results):
         .reset_index()
     )
 
-    return overall, festive_mape, category_mape
+    return overall, festive, category
 
 
-def calculate_error_bounds(backtest_results):
-    """
-    Calculate relative error statistics,
-    empirical coverage, and forecast interval coverage.
-    """
+def calculate_error_bounds(results):
 
-    results = backtest_results.copy()
+    data = results.copy()
 
-    # Calculate relative forecast error
-    results["relative_error"] = (
-        (results["actual_units"] - results["forecast_units"]) /
-        results["forecast_units"]
+    data["relative_error"] = (
+        (data["actual_units"] - data["forecast_units"]) /
+        data["forecast_units"]
     )
 
-    # Mean and standard deviation
-    mu = results["relative_error"].mean()
-    s = results["relative_error"].std()
+    mu = data["relative_error"].mean()
+    s = data["relative_error"].std()
 
-    # Empirical coverage
     within_1s = (
-        (results["relative_error"] >= mu - s) &
-        (results["relative_error"] <= mu + s)
+        (data["relative_error"] >= mu - s) &
+        (data["relative_error"] <= mu + s)
     ).mean() * 100
 
     within_2s = (
-        (results["relative_error"] >= mu - 2 * s) &
-        (results["relative_error"] <= mu + 2 * s)
+        (data["relative_error"] >= mu - 2 * s) &
+        (data["relative_error"] <= mu + 2 * s)
     ).mean() * 100
 
-    # Forecast uncertainty bounds
-    results["lower_units"] = (
-        results["forecast_units"] * (1 + mu - 1.96 * s)
+    data["lower_units"] = (
+        data["forecast_units"] * (1 + mu - 1.96 * s)
     )
 
-    results["upper_units"] = (
-        results["forecast_units"] * (1 + mu + 1.96 * s)
+    data["upper_units"] = (
+        data["forecast_units"] * (1 + mu + 1.96 * s)
     )
 
-    # Actual demand inside forecast bounds
     inside_band = (
-        (results["actual_units"] >= results["lower_units"]) &
-        (results["actual_units"] <= results["upper_units"])
+        (data["actual_units"] >= data["lower_units"]) &
+        (data["actual_units"] <= data["upper_units"])
     )
 
     interval_coverage = inside_band.mean() * 100
@@ -195,42 +153,34 @@ def calculate_error_bounds(backtest_results):
 
 def main():
 
-    # Create outputs folder if it does not exist
     os.makedirs("outputs", exist_ok=True)
 
-    # Run historical backtesting
-    backtest_results = run_backtest()
+    results = run_backtest()
 
-    # Save historical backtest results
-    backtest_results.to_csv(
+    results.to_csv(
         "outputs/backtest.csv",
         index=False
     )
 
-    print("\nBACKTEST RESULTS")
-    print("Total rows:", len(backtest_results))
+    print("\nTOTAL BACKTEST ROWS:", len(results))
 
-    # C2: MAPE calculations
-    overall, festive, category = calculate_mape(backtest_results)
+    overall, festive, category = calculate_mape(results)
 
-    print("\nC2: OVERALL FORECASTING ACCURACY")
+    print("\nC2: OVERALL MAPE")
     print(overall.round(2).to_string(index=False))
 
-    print("\nC2: FESTIVE VS NON-FESTIVE MAPE")
+    print("\nC2: FESTIVE AND NON-FESTIVE MAPE")
     print(festive.round(2).to_string(index=False))
 
-    print("\nC2: MAPE BY CATEGORY")
+    print("\nC2: CATEGORY MAPE")
     print(category.round(2).to_string(index=False))
 
-    # C3: Error statistics
     mu, s, within_1s, within_2s, coverage = (
-        calculate_error_bounds(backtest_results)
+        calculate_error_bounds(results)
     )
 
-    # Generate the main four-week forecast
     forecast = make_forecast(144)
 
-    # Add uncertainty bounds
     forecast["lower_units"] = (
         forecast["forecast_units"] * (1 + mu - 1.96 * s)
     )
@@ -239,25 +189,24 @@ def main():
         forecast["forecast_units"] * (1 + mu + 1.96 * s)
     )
 
-    # Save complete forecast
     forecast.to_csv(
         "outputs/forecast_next4w.csv",
         index=False
     )
 
-    print("\nMAIN FORECAST WITH UNCERTAINTY BOUNDS SAVED")
-    print("Forecast rows:", len(forecast))
-
-    print("\nC3: FORECAST ERROR STATISTICS")
+    print("\nC3: RELATIVE ERROR STATISTICS")
     print("Mean error (mu):", round(mu, 4))
     print("Standard deviation (s):", round(s, 4))
 
-    print("\nC3: EMPIRICAL ERROR COVERAGE")
-    print("Within 1 standard deviation:", round(within_1s, 2), "%")
-    print("Within 2 standard deviations:", round(within_2s, 2), "%")
+    print("\nC3: EMPIRICAL COVERAGE")
+    print("Within 1 standard deviation:",
+          round(within_1s, 2), "%")
 
-    print("\nC3: HISTORICAL FORECAST INTERVAL COVERAGE")
-    print("Coverage percentage:", round(coverage, 2), "%")
+    print("Within 2 standard deviations:",
+          round(within_2s, 2), "%")
+
+    print("Historical interval coverage:",
+          round(coverage, 2), "%")
 
     print("\nBACKTESTING COMPLETED")
     print("Saved: outputs/backtest.csv")
@@ -266,4 +215,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
