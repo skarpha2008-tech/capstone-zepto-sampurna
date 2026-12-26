@@ -223,6 +223,24 @@ def main():
         calculate_error_bounds(backtest_results)
     )
 
+        # Add uncertainty bounds to the main four-week forecast
+    forecast = make_forecast(144)
+
+    forecast["lower_units"] = (
+        forecast["forecast_units"] * (1 + mu - 1.96 * s)
+    )
+
+    forecast["upper_units"] = (
+        forecast["forecast_units"] * (1 + mu + 1.96 * s)
+    )
+
+    forecast.to_csv(
+        "outputs/forecast_next4w.csv",
+        index=False
+    )
+
+    print("\nMAIN FORECAST WITH UNCERTAINTY BOUNDS SAVED")
+    print("Forecast rows:", len(forecast))
     print("\nC3: FORECAST ERROR STATISTICS")
     print("Mean error (mu):", round(mu, 4))
     print("Standard deviation (s):", round(s, 4))
