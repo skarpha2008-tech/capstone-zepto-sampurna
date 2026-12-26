@@ -1,4 +1,3 @@
-
 SELECT
     sku_id,
     COUNT(weekly_units) AS n_weeks
